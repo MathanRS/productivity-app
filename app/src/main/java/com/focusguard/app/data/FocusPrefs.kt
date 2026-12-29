@@ -44,6 +44,94 @@ class FocusPrefs(context: Context) {
         get() = prefs.getInt(KEY_POMODORO_BREAK_MINUTES, 5).coerceIn(1, 60)
         set(value) = prefs.edit().putInt(KEY_POMODORO_BREAK_MINUTES, value.coerceIn(1, 60)).apply()
 
+    var quickSprintMinutes: Int
+        get() = prefs.getInt(KEY_QUICK_SPRINT_MINUTES, 15).coerceIn(15, 20)
+        set(value) = prefs.edit().putInt(KEY_QUICK_SPRINT_MINUTES, value.coerceIn(15, 20)).apply()
+
+    var studyTimeMinutes: Int
+        get() = prefs.getInt(KEY_STUDY_TIME_MINUTES, 45).coerceIn(15, 180)
+        set(value) = prefs.edit().putInt(KEY_STUDY_TIME_MINUTES, value.coerceIn(15, 180)).apply()
+
+    var activeFocusMode: String
+        get() = prefs.getString(KEY_ACTIVE_FOCUS_MODE, "NONE") ?: "NONE"
+        set(value) = prefs.edit().putString(KEY_ACTIVE_FOCUS_MODE, value).apply()
+
+    var activeFocusEndsAtMs: Long
+        get() = prefs.getLong(KEY_ACTIVE_FOCUS_ENDS_AT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_ACTIVE_FOCUS_ENDS_AT_MS, value).apply()
+
+    val dndSavedValid: Boolean
+        get() = prefs.getBoolean(KEY_DND_SAVED_VALID, false)
+
+    val dndPrevFilter: Int
+        get() = prefs.getInt(KEY_DND_PREV_FILTER, 1)
+
+    val dndPrevCategories: Int
+        get() = prefs.getInt(KEY_DND_PREV_CATEGORIES, 0)
+
+    val dndPrevCallSenders: Int
+        get() = prefs.getInt(KEY_DND_PREV_CALL_SENDERS, 0)
+
+    val dndPrevMessageSenders: Int
+        get() = prefs.getInt(KEY_DND_PREV_MSG_SENDERS, 0)
+
+    val dndPrevSuppressedEffects: Int
+        get() = prefs.getInt(KEY_DND_PREV_SUPPRESSED, 0)
+
+    fun saveDndBackup(
+        filter: Int,
+        categories: Int,
+        callSenders: Int,
+        messageSenders: Int,
+        suppressedVisualEffects: Int
+    ) {
+        prefs.edit()
+            .putBoolean(KEY_DND_SAVED_VALID, true)
+            .putInt(KEY_DND_PREV_FILTER, filter)
+            .putInt(KEY_DND_PREV_CATEGORIES, categories)
+            .putInt(KEY_DND_PREV_CALL_SENDERS, callSenders)
+            .putInt(KEY_DND_PREV_MSG_SENDERS, messageSenders)
+            .putInt(KEY_DND_PREV_SUPPRESSED, suppressedVisualEffects)
+            .apply()
+    }
+
+    fun clearDndBackup() {
+        prefs.edit().putBoolean(KEY_DND_SAVED_VALID, false).apply()
+    }
+
+    fun clearActiveFocusMode() {
+        prefs.edit()
+            .putString(KEY_ACTIVE_FOCUS_MODE, "NONE")
+            .putLong(KEY_ACTIVE_FOCUS_ENDS_AT_MS, 0L)
+            .apply()
+    }
+
+    fun getTodayFocusSeconds(todayDateKey: String = UsageStatsRepository.formatDateKey(System.currentTimeMillis())): Long {
+        val storedDate = prefs.getString(KEY_TODAY_FOCUS_DATE, null)
+        if (storedDate != todayDateKey) {
+            prefs.edit()
+                .putString(KEY_TODAY_FOCUS_DATE, todayDateKey)
+                .putLong(KEY_TODAY_FOCUS_SECONDS, 0L)
+                .apply()
+            return 0L
+        }
+        return prefs.getLong(KEY_TODAY_FOCUS_SECONDS, 0L).coerceAtLeast(0L)
+    }
+
+    fun addFocusSeconds(
+        deltaSeconds: Long,
+        todayDateKey: String = UsageStatsRepository.formatDateKey(System.currentTimeMillis())
+    ): Long {
+        if (deltaSeconds <= 0L) return getTodayFocusSeconds(todayDateKey)
+        val current = getTodayFocusSeconds(todayDateKey)
+        val updated = current + deltaSeconds
+        prefs.edit()
+            .putString(KEY_TODAY_FOCUS_DATE, todayDateKey)
+            .putLong(KEY_TODAY_FOCUS_SECONDS, updated)
+            .apply()
+        return updated
+    }
+
     var dailyShortCount: Int
         get() = prefs.getInt(KEY_DAILY_SHORT_COUNT, 0)
         set(value) = prefs.edit().putInt(KEY_DAILY_SHORT_COUNT, value.coerceAtLeast(0)).apply()
@@ -221,6 +309,18 @@ class FocusPrefs(context: Context) {
         private const val KEY_PENDING_A11Y_RETURN = "pending_accessibility_return"
         private const val KEY_POMODORO_FOCUS_MINUTES = "pomodoro_focus_minutes"
         private const val KEY_POMODORO_BREAK_MINUTES = "pomodoro_break_minutes"
+        private const val KEY_QUICK_SPRINT_MINUTES = "quick_sprint_minutes"
+        private const val KEY_STUDY_TIME_MINUTES = "study_time_minutes"
+        private const val KEY_ACTIVE_FOCUS_MODE = "active_focus_mode"
+        private const val KEY_ACTIVE_FOCUS_ENDS_AT_MS = "active_focus_ends_at_ms"
+        private const val KEY_TODAY_FOCUS_SECONDS = "today_focus_seconds"
+        private const val KEY_TODAY_FOCUS_DATE = "today_focus_date"
+        private const val KEY_DND_SAVED_VALID = "dnd_saved_valid"
+        private const val KEY_DND_PREV_FILTER = "dnd_prev_filter"
+        private const val KEY_DND_PREV_CATEGORIES = "dnd_prev_categories"
+        private const val KEY_DND_PREV_CALL_SENDERS = "dnd_prev_call_senders"
+        private const val KEY_DND_PREV_MSG_SENDERS = "dnd_prev_msg_senders"
+        private const val KEY_DND_PREV_SUPPRESSED = "dnd_prev_suppressed"
         private const val KEY_DAILY_SHORT_COUNT = "daily_short_count"
         private const val KEY_WINDOW_START_MS = "window_start_timestamp_ms"
 

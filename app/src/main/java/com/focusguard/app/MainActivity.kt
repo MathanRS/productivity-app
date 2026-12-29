@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.focusguard.app.data.FocusPrefs
 import com.focusguard.app.data.UsageStatsRepository
 import com.focusguard.app.ui.DashboardScreen
-import com.focusguard.app.ui.PomodoroScreen
+import com.focusguard.app.ui.ModesScreen
 import com.focusguard.app.ui.StreakScreen
 import com.focusguard.app.ui.UsageScreen
 import com.focusguard.app.ui.theme.CrispOffWhite
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                         0 -> DashboardScreen(prefs)
                         1 -> UsageScreen(prefs)
                         2 -> StreakScreen(prefs)
-                        3 -> PomodoroScreen(prefs)
+                        3 -> ModesScreen(prefs)
                     }
 
                     FloatingBottomBar(
@@ -137,7 +137,7 @@ private fun FloatingBottomBar(
                 modifier = Modifier.weight(1f)
             )
             FloatingNavItem(
-                label = "Pomodoro",
+                label = "Modes",
                 icon = Icons.Rounded.Timer,
                 selected = selectedTab == 3,
                 onClick = { onSelectTab(3) },

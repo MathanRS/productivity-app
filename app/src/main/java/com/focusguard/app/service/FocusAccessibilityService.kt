@@ -9,9 +9,12 @@ import com.focusguard.app.MainActivity
 import com.focusguard.app.data.FocusPrefs
 import com.focusguard.app.data.UsageStatsRepository
 import com.focusguard.app.logic.DetectionResult
+import com.focusguard.app.logic.FocusModeLogic
+import com.focusguard.app.logic.FocusModeType
 import com.focusguard.app.logic.NodeSnapshot
 import com.focusguard.app.logic.ScrollTrackerLogic
 import com.focusguard.app.logic.ShortFormDetector
+import com.focusguard.app.util.DndController
 
 class FocusAccessibilityService : AccessibilityService() {
 
@@ -19,6 +22,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private lateinit var overlayManager: ScrollOverlayManager
 
     private var lastBackPressElapsed: Long = 0L
+    private var lastHomePressElapsed: Long = 0L
     private var lastSnapshotElapsed: Long = -SNAPSHOT_MIN_INTERVAL_MS
     private var lastWindowPkg: String? = null
 
@@ -65,6 +69,22 @@ class FocusAccessibilityService : AccessibilityService() {
             if (nowElapsed - lastSnapshotElapsed >= SNAPSHOT_MIN_INTERVAL_MS) {
                 lastSnapshotElapsed = nowElapsed
                 UsageStatsRepository.captureQuickSnapshot(applicationContext, prefs, nowWallMs)
+            }
+        }
+
+        // Enforce Quick Sprint / Study Time social app lock (while keeping YouTube study videos open)
+        val activeMode = FocusModeType.fromName(prefs.activeFocusMode)
+        val endsAtMs = prefs.activeFocusEndsAtMs
+        if (activeMode == FocusModeType.QUICK_SPRINT || activeMode == FocusModeType.STUDY_TIME) {
+            if (endsAtMs > 0L && nowWallMs >= endsAtMs) {
+                prefs.clearActiveFocusMode()
+                DndController.restoreDnd(applicationContext, prefs)
+            } else if (FocusModeLogic.shouldLockAppForActiveMode(activeMode, pkg, nowWallMs, endsAtMs)) {
+                if (isTrackingShortForm) {
+                    stopTrackingAndHideOverlay()
+                }
+                triggerDebouncedHome()
+                return
             }
         }
 
@@ -157,6 +177,14 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun triggerDebouncedHome() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastHomePressElapsed >= HOME_DEBOUNCE_MS) {
+            lastHomePressElapsed = now
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+    }
+
     private fun collectVisibleNodes(
         root: AccessibilityNodeInfo,
         maxDepth: Int = 14,
@@ -214,6 +242,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val BACK_DEBOUNCE_MS = 400L
+        private const val HOME_DEBOUNCE_MS = 500L
         private const val SNAPSHOT_MIN_INTERVAL_MS = 30_000L
     }
 }
