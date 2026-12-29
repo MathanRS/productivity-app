@@ -11,6 +11,8 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +64,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.focusguard.app.R
 import com.focusguard.app.data.FocusPrefs
+import com.focusguard.app.logic.ScrollTrackerLogic
 import com.focusguard.app.service.FocusAccessibilityService
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.MidnightNavy
@@ -82,6 +88,7 @@ fun DashboardScreen(prefs: FocusPrefs) {
 
     var blockIgReels by remember { mutableStateOf(prefs.blockInstagramReels) }
     var blockYtShorts by remember { mutableStateOf(prefs.blockYouTubeShorts) }
+    var scrollState by remember { mutableStateOf(prefs.getActiveScrollState()) }
 
     val greeting = remember {
         getGreetingForHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -98,6 +105,7 @@ fun DashboardScreen(prefs: FocusPrefs) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 isAccessibilityEnabled = isAccessibilityServiceEnabled(context)
                 isNotificationsGranted = hasNotificationPermission(context)
+                scrollState = prefs.getActiveScrollState()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -195,6 +203,12 @@ fun DashboardScreen(prefs: FocusPrefs) {
                 prefs.blockYouTubeShorts = it
             }
         )
+
+        // 24h Short-Form Activity Summary Card
+        ShortFormActivityCard(
+            count = scrollState.count,
+            formattedTime = ScrollTrackerLogic.formatDurationSeconds(scrollState.seconds)
+        )
     }
 }
 
@@ -272,6 +286,71 @@ private fun CompactPermissionBanner(
 }
 
 @Composable
+private fun ShortFormActivityCard(
+    count: Int,
+    formattedTime: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0x6612141D),
+        border = BorderStroke(1.dp, Color(0x4DFFFFFF))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brain),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "24h Short-Form Activity",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Reels + Shorts watched",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedPeriwinkle
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = count.toString(),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White
+                )
+                Text(
+                    text = formattedTime,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AppProtectionCard(
     appName: String,
     toggleLabel: String,
@@ -339,6 +418,71 @@ private fun AppProtectionCard(
                     uncheckedBorderColor = SlateNavyLight
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun ShortFormActivityCard(
+    count: Int,
+    formattedTime: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0x6612141D),
+        border = BorderStroke(1.dp, Color(0x4DFFFFFF))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brain),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "24h Short-Form Activity",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Reels + Shorts watched",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedPeriwinkle
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = count.toString(),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White
+                )
+                Text(
+                    text = formattedTime,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White
+                )
+            }
         }
     }
 }
