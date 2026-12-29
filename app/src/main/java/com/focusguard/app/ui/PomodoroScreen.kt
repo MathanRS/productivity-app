@@ -46,8 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.focusguard.app.data.FocusPrefs
-import com.focusguard.app.logic.FreezeTimerLogic
 import com.focusguard.app.service.PomodoroService
+import java.util.Locale
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.MidnightNavy
 import com.focusguard.app.ui.theme.MutedPeriwinkle
@@ -77,7 +77,7 @@ fun PomodoroScreen(prefs: FocusPrefs) {
         0f
     }
 
-    val timeFormatted = FreezeTimerLogic.formatCountdown(uiState.remainingMillis)
+    val timeFormatted = formatCountdown(uiState.remainingMillis)
     val accentColor = if (uiState.isFocusMode) SoftLavender else SageGreen
 
     Column(
@@ -355,4 +355,11 @@ private fun ModePill(
             color = if (selected) MidnightNavy else MutedPeriwinkle
         )
     }
+}
+
+private fun formatCountdown(remainingMillis: Long): String {
+    val totalSeconds = (remainingMillis / 1_000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.US, "%02d:%02d", minutes, seconds)
 }

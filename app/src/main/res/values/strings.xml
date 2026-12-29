@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">FocusGuard</string>
     <string name="accessibility_service_label">FocusGuard Monitor</string>
-    <string name="accessibility_service_description">Event-driven monitor that blocks Instagram Reels &amp; YouTube Shorts and enforces continuous scroll limits with zero background polling.</string>
+    <string name="accessibility_service_description">Event-driven monitor that blocks Instagram Reels and YouTube Shorts while keeping Stories, DMs, Home feed, and regular videos usable.</string>
 </resources>
