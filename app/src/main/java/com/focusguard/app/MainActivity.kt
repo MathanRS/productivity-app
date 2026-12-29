@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
@@ -39,8 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focusguard.app.data.FocusPrefs
+import com.focusguard.app.data.UsageStatsRepository
 import com.focusguard.app.ui.DashboardScreen
 import com.focusguard.app.ui.PomodoroScreen
+import com.focusguard.app.ui.StreakScreen
 import com.focusguard.app.ui.UsageScreen
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.FocusGuardTheme
@@ -48,11 +51,14 @@ import com.focusguard.app.ui.theme.MidnightNavy
 import com.focusguard.app.ui.theme.MutedPeriwinkle
 import com.focusguard.app.ui.theme.SlateNavy
 import com.focusguard.app.ui.theme.SoftLavender
+import com.focusguard.app.worker.DailySnapshotWorker
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = FocusPrefs(applicationContext)
+        prefs.ensureInstallDate(UsageStatsRepository.formatDateKey(System.currentTimeMillis()))
+        DailySnapshotWorker.schedule(applicationContext)
 
         setContent {
             FocusGuardTheme {
@@ -66,7 +72,8 @@ class MainActivity : ComponentActivity() {
                     when (selectedTab) {
                         0 -> DashboardScreen(prefs)
                         1 -> UsageScreen(prefs)
-                        2 -> PomodoroScreen(prefs)
+                        2 -> StreakScreen(prefs)
+                        3 -> PomodoroScreen(prefs)
                     }
 
                     FloatingBottomBar(
@@ -75,7 +82,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     )
                 }
             }
@@ -104,7 +111,7 @@ private fun FloatingBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -123,10 +130,17 @@ private fun FloatingBottomBar(
                 modifier = Modifier.weight(1f)
             )
             FloatingNavItem(
-                label = "Pomodoro",
-                icon = Icons.Rounded.Timer,
+                label = "Streak",
+                icon = Icons.Rounded.LocalFireDepartment,
                 selected = selectedTab == 2,
                 onClick = { onSelectTab(2) },
+                modifier = Modifier.weight(1f)
+            )
+            FloatingNavItem(
+                label = "Pomodoro",
+                icon = Icons.Rounded.Timer,
+                selected = selectedTab == 3,
+                onClick = { onSelectTab(3) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -159,7 +173,7 @@ private fun FloatingNavItem(
             imageVector = icon,
             contentDescription = label,
             tint = if (selected) SoftLavender else MutedPeriwinkle,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
         )
         Text(
             text = label,

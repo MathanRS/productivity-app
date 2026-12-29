@@ -58,12 +58,13 @@ class FocusAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
         val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWallMs = System.currentTimeMillis()
 
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != lastWindowPkg) {
             lastWindowPkg = pkg
             if (nowElapsed - lastSnapshotElapsed >= SNAPSHOT_MIN_INTERVAL_MS) {
                 lastSnapshotElapsed = nowElapsed
-                UsageStatsRepository.captureQuickSnapshot(applicationContext, prefs)
+                UsageStatsRepository.captureQuickSnapshot(applicationContext, prefs, nowWallMs)
             }
         }
 
@@ -83,14 +84,14 @@ class FocusAccessibilityService : AccessibilityService() {
                     nodes = snapshots,
                     blockInstagramReels = true
                 ) == DetectionResult.INSTAGRAM_REELS
-                detected to prefs.blockInstagramReels
+                detected to prefs.isInstagramReelsBlockedNow(nowWallMs)
             }
             FocusPrefs.PKG_YOUTUBE -> {
                 val detected = ShortFormDetector.detectYouTube(
                     nodes = snapshots,
                     blockYouTubeShorts = true
                 ) == DetectionResult.YOUTUBE_SHORTS
-                detected to prefs.blockYouTubeShorts
+                detected to prefs.isYouTubeShortsBlockedNow(nowWallMs)
             }
             else -> false to false
         }
@@ -110,14 +111,14 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Blocker is OFF and user is actively inside Reels or Shorts
+        // Blocker is temporarily unblocked or OFF and user is inside Reels or Shorts
         if (!isTrackingShortForm || activeTrackedPkg != pkg) {
-            startTrackingSession(pkg, nowElapsed)
+            startTrackingSession(pkg, nowElapsed, nowWallMs)
         } else if (eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
             ScrollTrackerLogic.shouldCountSwipe(lastSwipeElapsedMs, nowElapsed)
         ) {
             lastSwipeElapsedMs = nowElapsed
-            val activeState = prefs.getActiveScrollState(System.currentTimeMillis())
+            val activeState = prefs.getActiveScrollState(nowWallMs)
             currentCount = activeState.count + 1
             currentWindowStartMs = activeState.windowStartTimestampMs
             prefs.saveScrollCount(currentCount, currentWindowStartMs)
@@ -125,8 +126,8 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun startTrackingSession(pkg: String, nowElapsed: Long) {
-        val activeState = prefs.getActiveScrollState(System.currentTimeMillis())
+    private fun startTrackingSession(pkg: String, nowElapsed: Long, nowWallMs: Long) {
+        val activeState = prefs.getActiveScrollState(nowWallMs)
 
         isTrackingShortForm = true
         activeTrackedPkg = pkg

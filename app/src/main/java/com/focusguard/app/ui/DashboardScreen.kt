@@ -33,17 +33,25 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +72,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusguard.app.R
 import com.focusguard.app.data.FocusPrefs
+import com.focusguard.app.logic.UnblockTimerLogic
 import com.focusguard.app.service.FocusAccessibilityService
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.MidnightNavy
@@ -74,7 +83,13 @@ import com.focusguard.app.ui.theme.SoftCoral
 import com.focusguard.app.ui.theme.SoftLavender
 import com.focusguard.app.ui.theme.WarmPeach
 import com.focusguard.app.util.PermissionNavigator
+import kotlinx.coroutines.delay
 import java.util.Calendar
+
+private enum class UnblockTarget(val pkg: String, val label: String) {
+    INSTAGRAM(FocusPrefs.PKG_INSTAGRAM, "Instagram Reels"),
+    YOUTUBE(FocusPrefs.PKG_YOUTUBE, "YouTube Shorts")
+}
 
 @Composable
 fun DashboardScreen(prefs: FocusPrefs) {
@@ -84,9 +99,14 @@ fun DashboardScreen(prefs: FocusPrefs) {
     var isAccessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
     var isNotificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
 
-    var blockIgReels by remember { mutableStateOf(prefs.blockInstagramReels) }
-    var blockYtShorts by remember { mutableStateOf(prefs.blockYouTubeShorts) }
-    var scrollState by remember { mutableStateOf(prefs.getActiveScrollState()) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var blockIgReels by remember { mutableStateOf(prefs.isInstagramReelsBlockedNow(nowMs)) }
+    var blockYtShorts by remember { mutableStateOf(prefs.isYouTubeShortsBlockedNow(nowMs)) }
+    var igUnblockUntil by remember { mutableLongStateOf(prefs.instagramUnblockUntilMs) }
+    var ytUnblockUntil by remember { mutableLongStateOf(prefs.youtubeUnblockUntilMs) }
+    var scrollState by remember { mutableStateOf(prefs.getActiveScrollState(nowMs)) }
+
+    var pendingUnblockTarget by remember { mutableStateOf<UnblockTarget?>(null) }
 
     val greeting = remember {
         getGreetingForHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -98,12 +118,35 @@ fun DashboardScreen(prefs: FocusPrefs) {
         isNotificationsGranted = granted
     }
 
+    fun syncProtectionState() {
+        val current = System.currentTimeMillis()
+        nowMs = current
+        blockIgReels = prefs.isInstagramReelsBlockedNow(current)
+        blockYtShorts = prefs.isYouTubeShortsBlockedNow(current)
+        igUnblockUntil = prefs.instagramUnblockUntilMs
+        ytUnblockUntil = prefs.youtubeUnblockUntilMs
+        scrollState = prefs.getActiveScrollState(current)
+    }
+
+    // Live 1-second countdown badge update ONLY while a temporary unblock pass is active
+    val hasActivePass = UnblockTimerLogic.isTemporarilyUnblocked(igUnblockUntil, nowMs) ||
+        UnblockTimerLogic.isTemporarilyUnblocked(ytUnblockUntil, nowMs)
+
+    LaunchedEffect(hasActivePass, igUnblockUntil, ytUnblockUntil) {
+        while (UnblockTimerLogic.isTemporarilyUnblocked(igUnblockUntil, nowMs) ||
+            UnblockTimerLogic.isTemporarilyUnblocked(ytUnblockUntil, nowMs)
+        ) {
+            delay(1_000L)
+            syncProtectionState()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isAccessibilityEnabled = isAccessibilityServiceEnabled(context)
                 isNotificationsGranted = hasNotificationPermission(context)
-                scrollState = prefs.getActiveScrollState()
+                syncProtectionState()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -111,6 +154,17 @@ fun DashboardScreen(prefs: FocusPrefs) {
     }
 
     val showPermissionBanner = !isAccessibilityEnabled || !isNotificationsGranted
+
+    val igRelockBadge = if (UnblockTimerLogic.isTemporarilyUnblocked(igUnblockUntil, nowMs)) {
+        UnblockTimerLogic.formatRelockBadge(UnblockTimerLogic.getRemainingUnblockMs(igUnblockUntil, nowMs))
+    } else {
+        null
+    }
+    val ytRelockBadge = if (UnblockTimerLogic.isTemporarilyUnblocked(ytUnblockUntil, nowMs)) {
+        UnblockTimerLogic.formatRelockBadge(UnblockTimerLogic.getRemainingUnblockMs(ytUnblockUntil, nowMs))
+    } else {
+        null
+    }
 
     Column(
         modifier = Modifier
@@ -174,37 +228,177 @@ fun DashboardScreen(prefs: FocusPrefs) {
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // App Card 1: Instagram (Block Reels only)
+        // App Card 1: Instagram (Block Reels)
         AppProtectionCard(
             appName = "Instagram",
             toggleLabel = "Block Reels",
             subtitle = "Keeps Stories, DMs & Feed working",
+            relockBadge = igRelockBadge,
             icon = Icons.Rounded.PhotoCamera,
             badgeColor = SoftCoral,
             checked = blockIgReels,
-            onCheckedChange = {
-                blockIgReels = it
-                prefs.blockInstagramReels = it
+            onCheckedChange = { enable ->
+                if (enable) {
+                    prefs.relockImmediately(FocusPrefs.PKG_INSTAGRAM)
+                    syncProtectionState()
+                } else {
+                    pendingUnblockTarget = UnblockTarget.INSTAGRAM
+                }
             }
         )
 
-        // App Card 2: YouTube (Block Shorts only)
+        // App Card 2: YouTube (Block Shorts)
         AppProtectionCard(
             appName = "YouTube",
             toggleLabel = "Block Shorts",
             subtitle = "Keeps regular videos & Search working",
+            relockBadge = ytRelockBadge,
             icon = Icons.Rounded.PlayArrow,
             badgeColor = WarmPeach,
             checked = blockYtShorts,
-            onCheckedChange = {
-                blockYtShorts = it
-                prefs.blockYouTubeShorts = it
+            onCheckedChange = { enable ->
+                if (enable) {
+                    prefs.relockImmediately(FocusPrefs.PKG_YOUTUBE)
+                    syncProtectionState()
+                } else {
+                    pendingUnblockTarget = UnblockTarget.YOUTUBE
+                }
             }
         )
 
         // 24h Short-Form Activity Summary Card (Count Only)
         ShortFormActivityCard(count = scrollState.count)
     }
+
+    pendingUnblockTarget?.let { target ->
+        HoldOnUnblockDialog(
+            targetLabel = target.label,
+            onKeepBlocked = { pendingUnblockTarget = null },
+            onSelectDuration = { minutes ->
+                prefs.activateTemporaryUnblock(target.pkg, minutes)
+                pendingUnblockTarget = null
+                syncProtectionState()
+            }
+        )
+    }
+}
+
+@Composable
+private fun HoldOnUnblockDialog(
+    targetLabel: String,
+    onKeepBlocked: () -> Unit,
+    onSelectDuration: (Int) -> Unit
+) {
+    var secondsLeft by remember { mutableIntStateOf(UnblockTimerLogic.FRICTION_COUNTDOWN_SECONDS) }
+    var stepTwoVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (secondsLeft > 0) {
+            delay(1_000L)
+            secondsLeft = UnblockTimerLogic.nextCountdownTick(secondsLeft)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onKeepBlocked,
+        containerColor = SlateNavy,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "Hold on",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = CrispOffWhite
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Do you really want to unblock $targetLabel? Last time you did this, your day got spoiled.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedPeriwinkle
+                )
+
+                if (stepTwoVisible) {
+                    Text(
+                        text = "Choose a timed pass (auto-relocks):",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CrispOffWhite,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UnblockTimerLogic.ALLOWED_PASS_MINUTES.forEach { mins ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onSelectDuration(mins) },
+                                label = {
+                                    Text(
+                                        text = "$mins min",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CrispOffWhite
+                                    )
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MidnightNavy.copy(alpha = 0.7f),
+                                    labelColor = CrispOffWhite
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = false,
+                                    borderColor = SoftLavender.copy(alpha = 0.6f)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!stepTwoVisible) {
+                Button(
+                    onClick = onKeepBlocked,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SoftLavender,
+                        contentColor = MidnightNavy
+                    )
+                ) {
+                    Text("Keep Blocked", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                TextButton(onClick = onKeepBlocked) {
+                    Text("Cancel", color = MutedPeriwinkle)
+                }
+            }
+        },
+        dismissButton = {
+            if (!stepTwoVisible) {
+                val canProceed = secondsLeft == 0
+                OutlinedButton(
+                    onClick = { stepTwoVisible = true },
+                    enabled = canProceed,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(
+                        1.dp,
+                        if (canProceed) WarmPeach else SlateNavyLight
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = WarmPeach,
+                        disabledContentColor = MutedPeriwinkle.copy(alpha = 0.55f)
+                    )
+                ) {
+                    Text(
+                        text = if (canProceed) "Yes, Unblock" else "Yes, Unblock (${secondsLeft}s)",
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -285,6 +479,7 @@ private fun AppProtectionCard(
     appName: String,
     toggleLabel: String,
     subtitle: String,
+    relockBadge: String?,
     icon: ImageVector,
     badgeColor: Color,
     checked: Boolean,
@@ -323,7 +518,7 @@ private fun AppProtectionCard(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = "$appName • $toggleLabel",
                         style = MaterialTheme.typography.titleMedium,
@@ -335,6 +530,22 @@ private fun AppProtectionCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedPeriwinkle
                     )
+                    if (relockBadge != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(WarmPeach.copy(alpha = 0.2f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = relockBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = WarmPeach
+                            )
+                        }
+                    }
                 }
             }
             Switch(

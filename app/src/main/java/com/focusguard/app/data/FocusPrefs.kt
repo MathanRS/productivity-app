@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.focusguard.app.logic.LedgerEntry
 import com.focusguard.app.logic.ScrollTrackerLogic
 import com.focusguard.app.logic.ScrollWindowState
+import com.focusguard.app.logic.UnblockTimerLogic
 import com.focusguard.app.logic.UsageLedgerLogic
 
 class FocusPrefs(context: Context) {
@@ -18,6 +19,18 @@ class FocusPrefs(context: Context) {
     var blockYouTubeShorts: Boolean
         get() = prefs.getBoolean(KEY_BLOCK_YT_SHORTS, true)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_YT_SHORTS, value).apply()
+
+    var instagramUnblockUntilMs: Long
+        get() = prefs.getLong(KEY_IG_UNBLOCK_UNTIL_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_IG_UNBLOCK_UNTIL_MS, value).apply()
+
+    var youtubeUnblockUntilMs: Long
+        get() = prefs.getLong(KEY_YT_UNBLOCK_UNTIL_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_YT_UNBLOCK_UNTIL_MS, value).apply()
+
+    var installDate: String?
+        get() = prefs.getString(KEY_INSTALL_DATE, null)
+        private set(value) = prefs.edit().putString(KEY_INSTALL_DATE, value).apply()
 
     var pendingAccessibilityReturn: Boolean
         get() = prefs.getBoolean(KEY_PENDING_A11Y_RETURN, false)
@@ -38,6 +51,76 @@ class FocusPrefs(context: Context) {
     var windowStartTimestampMs: Long
         get() = prefs.getLong(KEY_WINDOW_START_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_WINDOW_START_MS, value).apply()
+
+    fun ensureInstallDate(todayDateKey: String): String {
+        val existing = installDate
+        if (!existing.isNullOrBlank()) return existing
+        installDate = todayDateKey
+        return todayDateKey
+    }
+
+    fun isInstagramReelsBlockedNow(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val until = instagramUnblockUntilMs
+        if (until > 0L) {
+            if (UnblockTimerLogic.shouldAutoRelock(until, nowMs)) {
+                prefs.edit()
+                    .putLong(KEY_IG_UNBLOCK_UNTIL_MS, 0L)
+                    .putBoolean(KEY_BLOCK_IG_REELS, true)
+                    .apply()
+                return true
+            }
+            return false
+        }
+        return blockInstagramReels
+    }
+
+    fun isYouTubeShortsBlockedNow(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val until = youtubeUnblockUntilMs
+        if (until > 0L) {
+            if (UnblockTimerLogic.shouldAutoRelock(until, nowMs)) {
+                prefs.edit()
+                    .putLong(KEY_YT_UNBLOCK_UNTIL_MS, 0L)
+                    .putBoolean(KEY_BLOCK_YT_SHORTS, true)
+                    .apply()
+                return true
+            }
+            return false
+        }
+        return blockYouTubeShorts
+    }
+
+    fun activateTemporaryUnblock(
+        pkg: String,
+        durationMinutes: Int,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val until = UnblockTimerLogic.computeUnblockUntilMs(nowMs, durationMinutes)
+        when (pkg) {
+            PKG_INSTAGRAM -> prefs.edit()
+                .putLong(KEY_IG_UNBLOCK_UNTIL_MS, until)
+                .putBoolean(KEY_BLOCK_IG_REELS, false)
+                .apply()
+
+            PKG_YOUTUBE -> prefs.edit()
+                .putLong(KEY_YT_UNBLOCK_UNTIL_MS, until)
+                .putBoolean(KEY_BLOCK_YT_SHORTS, false)
+                .apply()
+        }
+    }
+
+    fun relockImmediately(pkg: String) {
+        when (pkg) {
+            PKG_INSTAGRAM -> prefs.edit()
+                .putLong(KEY_IG_UNBLOCK_UNTIL_MS, 0L)
+                .putBoolean(KEY_BLOCK_IG_REELS, true)
+                .apply()
+
+            PKG_YOUTUBE -> prefs.edit()
+                .putLong(KEY_YT_UNBLOCK_UNTIL_MS, 0L)
+                .putBoolean(KEY_BLOCK_YT_SHORTS, true)
+                .apply()
+        }
+    }
 
     fun getActiveScrollState(nowMs: Long = System.currentTimeMillis()): ScrollWindowState {
         val currentStart = windowStartTimestampMs
@@ -132,6 +215,9 @@ class FocusPrefs(context: Context) {
 
         private const val KEY_BLOCK_IG_REELS = "block_ig_reels"
         private const val KEY_BLOCK_YT_SHORTS = "block_yt_shorts"
+        private const val KEY_IG_UNBLOCK_UNTIL_MS = "ig_unblock_until_ms"
+        private const val KEY_YT_UNBLOCK_UNTIL_MS = "yt_unblock_until_ms"
+        private const val KEY_INSTALL_DATE = "install_date"
         private const val KEY_PENDING_A11Y_RETURN = "pending_accessibility_return"
         private const val KEY_POMODORO_FOCUS_MINUTES = "pomodoro_focus_minutes"
         private const val KEY_POMODORO_BREAK_MINUTES = "pomodoro_break_minutes"
