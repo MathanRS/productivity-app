@@ -2,9 +2,12 @@ package com.focusguard.app.ui
 
 import android.content.Intent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,14 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,14 +35,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.focusguard.app.data.FocusPrefs
+import com.focusguard.app.logic.FreezeTimerLogic
 import com.focusguard.app.service.PomodoroService
+import com.focusguard.app.ui.theme.CrispOffWhite
+import com.focusguard.app.ui.theme.MidnightNavy
+import com.focusguard.app.ui.theme.MutedPeriwinkle
+import com.focusguard.app.ui.theme.SageGreen
+import com.focusguard.app.ui.theme.SlateNavy
+import com.focusguard.app.ui.theme.SoftLavender
 import kotlin.math.roundToInt
 
 @Composable
@@ -61,83 +77,141 @@ fun PomodoroScreen(prefs: FocusPrefs) {
         0f
     }
 
-    val totalSeconds = (uiState.remainingMillis / 1000L).toInt().coerceAtLeast(0)
-    val timeFormatted = String.format("%02d:%02d", totalSeconds / 60, totalSeconds % 60)
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val timeFormatted = FreezeTimerLogic.formatCountdown(uiState.remainingMillis)
+    val accentColor = if (uiState.isFocusMode) SoftLavender else SageGreen
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MidnightNavy)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 24.dp)
+            .padding(top = 32.dp, bottom = 112.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        Text(
-            text = "Pomodoro Timer",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilterChip(
-                selected = uiState.isFocusMode,
-                onClick = {
-                    if (!uiState.isRunning) {
-                        PomodoroService.updateIdleState(focusMinutes * 60_000L, true)
-                    }
-                },
-                label = { Text("Focus ($focusMinutes min)") }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "Pomodoro",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = CrispOffWhite
             )
-            FilterChip(
-                selected = !uiState.isFocusMode,
-                onClick = {
-                    if (!uiState.isRunning) {
-                        PomodoroService.updateIdleState(breakMinutes * 60_000L, false)
-                    }
-                },
-                label = { Text("Break ($breakMinutes min)") }
+            Text(
+                text = if (uiState.isFocusMode) "Deep focus session" else "Rest & recharge",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedPeriwinkle
             )
         }
 
+        // Clean Focus / Break pill switcher
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = SlateNavy
+        ) {
+            Row(modifier = Modifier.padding(4.dp)) {
+                ModePill(
+                    label = "Focus • ${focusMinutes}m",
+                    selected = uiState.isFocusMode,
+                    selectedColor = SoftLavender,
+                    onClick = {
+                        if (!uiState.isRunning) {
+                            PomodoroService.updateIdleState(focusMinutes * 60_000L, true)
+                        }
+                    }
+                )
+                ModePill(
+                    label = "Break • ${breakMinutes}m",
+                    selected = !uiState.isFocusMode,
+                    selectedColor = SageGreen,
+                    onClick = {
+                        if (!uiState.isRunning) {
+                            PomodoroService.updateIdleState(breakMinutes * 60_000L, false)
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Glowing Lavender Circular Progress Ring
         Box(
-            modifier = Modifier.size(220.dp),
+            modifier = Modifier.size(260.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                // Soft ambient radial glow behind the ring
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.22f),
+                            accentColor.copy(alpha = 0.05f),
+                            Color.Transparent
+                        )
+                    ),
+                    radius = size.minDimension * 0.56f
+                )
+
                 val strokeWidth = 14.dp.toPx()
+                val glowStroke = 26.dp.toPx()
+
+                // Outer track
                 drawArc(
-                    color = trackColor,
+                    color = SlateNavy,
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
-                drawArc(
-                    color = primaryColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
+
+                // Soft glowing arc layer
+                if (progress > 0f) {
+                    drawArc(
+                        color = accentColor.copy(alpha = 0.28f),
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        style = Stroke(width = glowStroke, cap = StrokeCap.Round)
+                    )
+                    // Crisp foreground arc
+                    drawArc(
+                        color = accentColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                }
             }
+
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = timeFormatted,
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 52.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CrispOffWhite,
+                    letterSpacing = 2.sp
                 )
                 Text(
-                    text = if (uiState.isFocusMode) "Focus" else "Break",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (uiState.isRunning) {
+                        if (uiState.isFocusMode) "STAY FOCUSED" else "BREATHE"
+                    } else {
+                        "READY"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MutedPeriwinkle,
+                    letterSpacing = 1.5.sp
                 )
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Large rounded pill START / PAUSE button
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Button(
                 onClick = {
                     if (uiState.isRunning) {
@@ -159,12 +233,26 @@ fun PomodoroScreen(prefs: FocusPrefs) {
                         }
                         ContextCompat.startForegroundService(context, intent)
                     }
-                }
+                },
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .height(56.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accentColor,
+                    contentColor = MidnightNavy
+                ),
+                contentPadding = PaddingValues(horizontal = 32.dp)
             ) {
-                Text(if (uiState.isRunning) "Pause" else "Start")
+                Text(
+                    text = if (uiState.isRunning) "PAUSE" else "START",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
             }
 
-            OutlinedButton(
+            TextButton(
                 onClick = {
                     val total = (if (uiState.isFocusMode) focusMinutes else breakMinutes) * 60_000L
                     val intent = Intent(context, PomodoroService::class.java).apply {
@@ -175,50 +263,96 @@ fun PomodoroScreen(prefs: FocusPrefs) {
                     context.startService(intent)
                 }
             ) {
-                Text("Reset")
+                Text(
+                    text = "Reset Timer",
+                    color = MutedPeriwinkle,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
 
+        // Calm duration sliders shown only when idle
         if (!uiState.isRunning) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = SlateNavy
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Focus Duration: $focusMinutes min",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CrispOffWhite
                     )
                     Slider(
                         value = focusMinutes.toFloat(),
                         onValueChange = {
-                            val v = it.roundToInt().coerceIn(1, 120)
+                            val v = it.roundToInt().coerceIn(1, 90)
                             focusMinutes = v
                             prefs.pomodoroFocusMinutes = v
                             if (uiState.isFocusMode) {
                                 PomodoroService.updateIdleState(v * 60_000L, true)
                             }
                         },
-                        valueRange = 1f..90f
+                        valueRange = 1f..90f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = SoftLavender,
+                            activeTrackColor = SoftLavender,
+                            inactiveTrackColor = MidnightNavy
+                        )
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = "Break Duration: $breakMinutes min",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CrispOffWhite
                     )
                     Slider(
                         value = breakMinutes.toFloat(),
                         onValueChange = {
-                            val v = it.roundToInt().coerceIn(1, 60)
+                            val v = it.roundToInt().coerceIn(1, 30)
                             breakMinutes = v
                             prefs.pomodoroBreakMinutes = v
                             if (!uiState.isFocusMode) {
                                 PomodoroService.updateIdleState(v * 60_000L, false)
                             }
                         },
-                        valueRange = 1f..30f
+                        valueRange = 1f..30f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = SageGreen,
+                            activeTrackColor = SageGreen,
+                            inactiveTrackColor = MidnightNavy
+                        )
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModePill(
+    label: String,
+    selected: Boolean,
+    selectedColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) selectedColor else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MidnightNavy else MutedPeriwinkle
+        )
     }
 }

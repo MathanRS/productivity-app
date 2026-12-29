@@ -9,6 +9,10 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.focusguard.app.FreezeActivity
 import com.focusguard.app.data.FocusPrefs
+import com.focusguard.app.logic.DetectionResult
+import com.focusguard.app.logic.FreezeTimerLogic
+import com.focusguard.app.logic.NodeSnapshot
+import com.focusguard.app.logic.ShortFormDetector
 
 class FocusAccessibilityService : AccessibilityService() {
 
@@ -21,8 +25,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private val sessionLimitRunnable = Runnable {
         val pkg = currentMonitoredPkg ?: return@Runnable
-        val freezeMillis = prefs.freezeDurationMinutes * 60_000L
-        val freezeUntil = prefs.setPackageFrozen(pkg, freezeMillis)
+        val freezeUntil = prefs.setPackageFrozen(pkg, prefs.freezeDurationMinutes)
         currentMonitoredPkg = null
         performGlobalAction(GLOBAL_ACTION_HOME)
         launchFreezeActivity(pkg, freezeUntil)
@@ -49,15 +52,14 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
-        val monitoredPackages = prefs.monitoredPackages
-        val isMonitored = pkg in monitoredPackages
+        val isMonitored = prefs.isPackageMonitored(pkg)
 
-        // If user switched to an unmonitored app or Home screen, cancel any active timer immediately
+        // Cancel any active session timer immediately when leaving a monitored app
         if (!isMonitored && currentMonitoredPkg != null) {
             cancelSessionTimer()
         }
 
-        // Feature 2: Check freeze status & manage session timer for monitored apps
+        // Feature 2: Enforce freeze cooldown & schedule single-shot session limit timer
         if (isMonitored) {
             val remainingFreeze = prefs.getRemainingFreezeMillis(pkg)
             if (remainingFreeze > 0L) {
@@ -74,28 +76,50 @@ class FocusAccessibilityService : AccessibilityService() {
             if (currentMonitoredPkg != pkg) {
                 cancelSessionTimer()
                 currentMonitoredPkg = pkg
-                val limitMillis = prefs.sessionLimitMinutes * 60_000L
+                val limitMillis = FreezeTimerLogic.minutesToMillis(prefs.sessionLimitMinutes)
                 handler.postDelayed(sessionLimitRunnable, limitMillis)
             }
         }
 
-        // Feature 1: Instant Reels & Shorts Disabler
-        if (pkg == PKG_INSTAGRAM && prefs.blockIgReels) {
-            val root = rootInActiveWindow ?: return
-            if (containsInstagramReels(root)) {
-                triggerDebouncedBack()
+        // Feature 1: Independent, event-driven Reels / Stories / Shorts detection
+        when (pkg) {
+            FocusPrefs.PKG_INSTAGRAM -> {
+                val blockReels = prefs.blockInstagramReels
+                val blockStories = prefs.blockInstagramStories
+                if (!blockReels && !blockStories) return
+                val root = rootInActiveWindow ?: return
+                val snapshots = collectVisibleNodes(root)
+                val result = ShortFormDetector.detectInstagram(
+                    nodes = snapshots,
+                    blockInstagramReels = blockReels,
+                    blockInstagramStories = blockStories
+                )
+                if (result == DetectionResult.INSTAGRAM_REELS ||
+                    result == DetectionResult.INSTAGRAM_STORIES
+                ) {
+                    triggerDebouncedBack()
+                }
             }
-        } else if (pkg == PKG_YOUTUBE && prefs.blockYtShorts) {
-            val root = rootInActiveWindow ?: return
-            if (containsYouTubeShorts(root)) {
-                triggerDebouncedBack()
+
+            FocusPrefs.PKG_YOUTUBE -> {
+                val blockShorts = prefs.blockYouTubeShorts
+                if (!blockShorts) return
+                val root = rootInActiveWindow ?: return
+                val snapshots = collectVisibleNodes(root)
+                val result = ShortFormDetector.detectYouTube(
+                    nodes = snapshots,
+                    blockYouTubeShorts = blockShorts
+                )
+                if (result == DetectionResult.YOUTUBE_SHORTS) {
+                    triggerDebouncedBack()
+                }
             }
         }
     }
 
     private fun triggerDebouncedBack() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastBackPressElapsed >= 400L) {
+        if (now - lastBackPressElapsed >= BACK_DEBOUNCE_MS) {
             lastBackPressElapsed = now
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
@@ -115,47 +139,39 @@ class FocusAccessibilityService : AccessibilityService() {
         startActivity(intent)
     }
 
-    private fun containsInstagramReels(root: AccessibilityNodeInfo): Boolean {
-        return hasMatchingNode(root, depth = 0, maxDepth = 12) { node ->
-            val viewId = node.viewIdResourceName ?: ""
-            if (viewId.contains("clips_viewer_view_pager") || viewId.contains("reel_viewer")) {
-                return@hasMatchingNode true
-            }
-            val desc = node.contentDescription?.toString() ?: ""
-            node.isSelected && desc.contains("Reels", ignoreCase = true)
-        }
-    }
+    private fun collectVisibleNodes(
+        root: AccessibilityNodeInfo,
+        maxDepth: Int = 14,
+        maxNodes: Int = 400
+    ): List<NodeSnapshot> {
+        val result = ArrayList<NodeSnapshot>(64)
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
 
-    private fun containsYouTubeShorts(root: AccessibilityNodeInfo): Boolean {
-        return hasMatchingNode(root, depth = 0, maxDepth = 12) { node ->
-            val viewId = node.viewIdResourceName ?: ""
-            if (viewId.contains("reel_recycler") ||
-                viewId.contains("reel_watch_player") ||
-                viewId.contains("shorts_player")
-            ) {
-                return@hasMatchingNode true
-            }
-            val desc = node.contentDescription?.toString() ?: ""
-            node.isSelected && desc.contains("Shorts", ignoreCase = true)
-        }
-    }
+        while (queue.isNotEmpty() && result.size < maxNodes) {
+            val (node, depth) = queue.removeFirst()
+            if (!node.isVisibleToUser) continue
 
-    private fun hasMatchingNode(
-        node: AccessibilityNodeInfo?,
-        depth: Int,
-        maxDepth: Int,
-        predicate: (AccessibilityNodeInfo) -> Boolean
-    ): Boolean {
-        if (node == null || depth > maxDepth) return false
-        if (predicate(node)) return true
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i)
-            if (child != null) {
-                val matched = hasMatchingNode(child, depth + 1, maxDepth, predicate)
-                if (matched) return true
+            val viewId = node.viewIdResourceName
+            val desc = node.contentDescription?.toString()
+            if (viewId != null || !desc.isNullOrBlank() || node.isSelected) {
+                result.add(
+                    NodeSnapshot(
+                        viewId = viewId,
+                        contentDescription = desc,
+                        isSelected = node.isSelected
+                    )
+                )
+            }
+
+            if (depth < maxDepth) {
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    queue.add(child to depth + 1)
+                }
             }
         }
-        return false
+        return result
     }
 
     override fun onInterrupt() {
@@ -168,7 +184,6 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val PKG_INSTAGRAM = "com.instagram.android"
-        private const val PKG_YOUTUBE = "com.google.android.youtube"
+        private const val BACK_DEBOUNCE_MS = 400L
     }
 }
