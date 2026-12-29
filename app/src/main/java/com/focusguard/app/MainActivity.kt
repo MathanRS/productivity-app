@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.focusguard.app.data.FocusPrefs
 import com.focusguard.app.ui.DashboardScreen
 import com.focusguard.app.ui.PomodoroScreen
+import com.focusguard.app.ui.UsageScreen
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.FocusGuardTheme
 import com.focusguard.app.ui.theme.MidnightNavy
@@ -63,7 +65,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     when (selectedTab) {
                         0 -> DashboardScreen(prefs)
-                        1 -> PomodoroScreen(prefs)
+                        1 -> UsageScreen(prefs)
+                        2 -> PomodoroScreen(prefs)
                     }
 
                     FloatingBottomBar(
@@ -72,7 +75,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 40.dp, vertical = 14.dp)
+                            .padding(horizontal = 24.dp, vertical = 14.dp)
                     )
                 }
             }
@@ -101,7 +104,7 @@ private fun FloatingBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -113,10 +116,17 @@ private fun FloatingBottomBar(
                 modifier = Modifier.weight(1f)
             )
             FloatingNavItem(
-                label = "Pomodoro",
-                icon = Icons.Rounded.Timer,
+                label = "Usage",
+                icon = Icons.Rounded.BarChart,
                 selected = selectedTab == 1,
                 onClick = { onSelectTab(1) },
+                modifier = Modifier.weight(1f)
+            )
+            FloatingNavItem(
+                label = "Pomodoro",
+                icon = Icons.Rounded.Timer,
+                selected = selectedTab == 2,
+                onClick = { onSelectTab(2) },
                 modifier = Modifier.weight(1f)
             )
         }

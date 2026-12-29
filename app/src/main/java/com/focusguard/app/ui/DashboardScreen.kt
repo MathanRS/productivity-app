@@ -3,10 +3,8 @@ package com.focusguard.app.ui
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,7 +64,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusguard.app.R
 import com.focusguard.app.data.FocusPrefs
-import com.focusguard.app.logic.ScrollTrackerLogic
 import com.focusguard.app.service.FocusAccessibilityService
 import com.focusguard.app.ui.theme.CrispOffWhite
 import com.focusguard.app.ui.theme.MidnightNavy
@@ -76,6 +73,7 @@ import com.focusguard.app.ui.theme.SlateNavyLight
 import com.focusguard.app.ui.theme.SoftCoral
 import com.focusguard.app.ui.theme.SoftLavender
 import com.focusguard.app.ui.theme.WarmPeach
+import com.focusguard.app.util.PermissionNavigator
 import java.util.Calendar
 
 @Composable
@@ -164,7 +162,7 @@ fun DashboardScreen(prefs: FocusPrefs) {
                 needsAccessibility = !isAccessibilityEnabled,
                 needsNotifications = !isNotificationsGranted,
                 onEnableAccessibility = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    PermissionNavigator.openAccessibilitySettings(context, prefs)
                 },
                 onEnableNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -204,11 +202,8 @@ fun DashboardScreen(prefs: FocusPrefs) {
             }
         )
 
-        // 24h Short-Form Activity Summary Card
-        ShortFormActivityCard(
-            count = scrollState.count,
-            formattedTime = ScrollTrackerLogic.formatDurationSeconds(scrollState.seconds)
-        )
+        // 24h Short-Form Activity Summary Card (Count Only)
+        ShortFormActivityCard(count = scrollState.count)
     }
 }
 
@@ -258,7 +253,7 @@ private fun CompactPermissionBanner(
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Text("Accessibility", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Enable Accessibility", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (needsNotifications) {
@@ -277,7 +272,7 @@ private fun CompactPermissionBanner(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Enable Notifications", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -358,10 +353,7 @@ private fun AppProtectionCard(
 }
 
 @Composable
-private fun ShortFormActivityCard(
-    count: Int,
-    formattedTime: String
-) {
+private fun ShortFormActivityCard(count: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -392,32 +384,20 @@ private fun ShortFormActivityCard(
                         color = Color.White
                     )
                     Text(
-                        text = "Reels + Shorts watched",
+                        text = "Reels + Shorts scrolled",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedPeriwinkle
                     )
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = count.toString(),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color.White
-                )
-                Text(
-                    text = formattedTime,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color.White
-                )
-            }
+            Text(
+                text = count.toString(),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = Color.White
+            )
         }
     }
 }

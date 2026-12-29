@@ -18,21 +18,18 @@ class ScrollOverlayManager(private val context: Context) {
 
     private var overlayView: View? = null
     private var tvCount: TextView? = null
-    private var tvTimer: TextView? = null
 
     fun isShowing(): Boolean = overlayView != null
 
-    fun show(count: Int, formattedTime: String) {
+    fun show(count: Int) {
         if (overlayView != null) {
-            update(count, formattedTime)
+            update(count)
             return
         }
 
         val view = LayoutInflater.from(context).inflate(R.layout.overlay_brain_counter, null)
         tvCount = view.findViewById(R.id.tvCount)
-        tvTimer = view.findViewById(R.id.tvTimer)
         tvCount?.text = count.toString()
-        tvTimer?.text = formattedTime
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -63,13 +60,11 @@ class ScrollOverlayManager(private val context: Context) {
         } catch (_: Exception) {
             overlayView = null
             tvCount = null
-            tvTimer = null
         }
     }
 
-    fun update(count: Int, formattedTime: String) {
+    fun update(count: Int) {
         tvCount?.text = count.toString()
-        tvTimer?.text = formattedTime
     }
 
     fun hide() {
@@ -81,7 +76,6 @@ class ScrollOverlayManager(private val context: Context) {
         } finally {
             overlayView = null
             tvCount = null
-            tvTimer = null
         }
     }
 
